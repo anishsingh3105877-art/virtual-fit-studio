@@ -15,23 +15,32 @@ const state = {
 };
 
 const uploadList = document.querySelector("#upload-list");
+const uploadCount = document.querySelector("#upload-count");
+const accountStatus = document.querySelector("#credit-status");
 const generateButton = document.querySelector("#generate-button");
+const generateHelp = document.querySelector("#generate-help");
+const previewTitle = document.querySelector("#preview-title");
+const previewStatus = document.querySelector("#preview-status");
+const previewCaption = document.querySelector("#preview-caption");
 const previewEmpty = document.querySelector("#preview-empty");
 const resultImage = document.querySelector("#result-image");
 const loadingOverlay = document.querySelector("#loading-overlay");
 const imageActions = document.querySelector("#image-actions");
-const previewCard = document.querySelector("#preview-card");
-const hasPrecisePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 const toast = document.querySelector("#toast");
 const keyDialog = document.querySelector("#key-dialog");
 const keyError = document.querySelector("#key-error");
+const keySubmitLabel = document.querySelector("#save-key-label");
+const keyInput = document.querySelector("#api-key-input");
+const keyVisibility = document.querySelector("#key-visibility");
+const KEY_PROMPT_STORAGE = "studio-key-prompt-seen";
+let keyPromptSeen = false;
 let toastTimer;
 
 const slotDefinitions = {
-  model: { title: "Model photo", hint: "A clear photo of an adult model", type: "model-upload" },
-  top: { title: "Top mockup", hint: "Product only · flat lay or ghost mannequin", type: "product-upload" },
-  bottom: { title: "Bottom mockup", hint: "Product only · flat lay or ghost mannequin", type: "product-upload" },
-  back: { title: "Back mockup · optional", hint: "Help preserve unseen back details", type: "product-upload" }
+  model: { title: "Model photo", hint: "The person wearing the outfit" },
+  top: { title: "Top garment", hint: "A photo of the top on its own" },
+  bottom: { title: "Bottom garment", hint: "A photo of the bottoms on their own" },
+  back: { title: "Back of garment", hint: "Optional for a back pose" }
 };
 
 function slotsForMode() {
@@ -54,8 +63,9 @@ function renderUploads() {
   uploadList.replaceChildren();
   for (const slot of visibleSlots()) {
     const definition = slotDefinitions[slot];
+    const slotTitle = definition.title;
     const card = document.createElement("div");
-    card.className = `upload-card ${definition.type}${state.files[slot] ? " has-file" : ""}`;
+    card.className = state.files[slot] ? "upload-card has-file" : "upload-card";
     card.dataset.slot = slot;
     card.addEventListener("dragover", (event) => {
       event.preventDefault();
@@ -73,6 +83,8 @@ function renderUploads() {
     input.type = "file";
     input.accept = "image/*";
     input.id = `upload-${slot}`;
+    input.setAttribute("aria-label", slotTitle);
+    input.tabIndex = state.files[slot] ? -1 : 0;
     input.addEventListener("change", () => {
       acceptFile(slot, input.files?.[0]);
       input.value = "";
@@ -84,17 +96,21 @@ function renderUploads() {
       preview.className = "upload-preview";
       const image = document.createElement("img");
       image.src = state.files[slot].previewUrl;
-      image.alt = `${definition.title} preview`;
+      image.alt = `${"Preview"} · ${slotTitle}`;
       const meta = document.createElement("div");
       meta.className = "upload-meta";
       const title = document.createElement("strong");
-      title.textContent = definition.title;
+      title.textContent = slotTitle;
       const info = document.createElement("span");
-      info.textContent = `${state.files[slot].name} · ${formatSize(state.files[slot].originalSize)}`;
+      info.dir = "auto";
+      info.textContent = `${state.files[slot].name || slotTitle} · ${formatSize(state.files[slot].originalSize)}`;
       meta.append(title, info);
       const actions = document.createElement("div");
       actions.className = "upload-actions";
-      actions.append(makeMiniButton("Replace", () => input.click()), makeMiniButton("Remove", () => removeFile(slot)));
+      actions.append(
+        makeMiniButton("Replace", slotTitle, () => input.click()),
+        makeMiniButton("Remove", slotTitle, () => removeFile(slot))
+      );
       preview.append(image, meta, actions);
       card.append(preview);
     } else {
@@ -103,17 +119,21 @@ function renderUploads() {
       label.htmlFor = input.id;
       const icon = document.createElement("span");
       icon.className = "upload-icon";
-      icon.textContent = slot === "model" ? "◉" : "＋";
+      icon.textContent = "+";
+      icon.setAttribute("aria-hidden", "true");
+      const info = document.createElement("span");
+      info.className = "upload-info";
       const title = document.createElement("span");
       title.className = "upload-title";
-      title.textContent = definition.title;
+      title.textContent = slotTitle;
       const hint = document.createElement("span");
       hint.className = "upload-help";
       hint.textContent = definition.hint;
       const browse = document.createElement("span");
-      browse.className = "upload-help";
-      browse.textContent = "Drop image here or click to browse";
-      label.append(icon, title, hint, browse);
+      browse.className = "upload-browse";
+      browse.textContent = "Browse";
+      info.append(title, hint);
+      label.append(icon, info, browse);
       card.append(label);
     }
     uploadList.append(card);
@@ -121,11 +141,12 @@ function renderUploads() {
   updateGenerateEnabled();
 }
 
-function makeMiniButton(text, callback) {
+function makeMiniButton(text, title, callback) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "mini-action";
   button.textContent = text;
+  button.setAttribute("aria-label", `${button.textContent} · ${title}`);
   button.addEventListener("click", callback);
   return button;
 }
@@ -149,7 +170,7 @@ async function decodeImage(file) {
     try {
       await new Promise((resolve, reject) => {
         image.onload = resolve;
-        image.onerror = () => reject(new Error("Your browser cannot decode this image."));
+        image.onerror = () => reject(new Error("Could not read this image. Try a different image file."));
         image.src = url;
       });
       return {
@@ -160,7 +181,7 @@ async function decodeImage(file) {
       };
     } catch {
       URL.revokeObjectURL(url);
-      throw new Error("Your browser cannot read this image format. Try converting it to a common image format.");
+      throw new Error("Could not read this image. Try a different image file.");
     }
   }
 }
@@ -169,7 +190,7 @@ function canvasToBlob(canvas, type, quality) {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);
-      else reject(new Error("Could not convert this image for generation."));
+      else reject(new Error("Could not read this image. Try a different image file."));
     }, type, quality);
   });
 }
@@ -177,11 +198,11 @@ function canvasToBlob(canvas, type, quality) {
 async function normalizeImage(file) {
   const image = await decodeImage(file);
   try {
-    if (!image.width || !image.height) throw new Error("This file is not a readable image.");
+    if (!image.width || !image.height) throw new Error("Could not read this image. Try a different image file.");
     const scale = Math.min(1, MAX_IMAGE_DIMENSION / Math.max(image.width, image.height));
     const canvas = document.createElement("canvas");
     const context = canvas.getContext("2d");
-    if (!context) throw new Error("Could not prepare this image for generation.");
+    if (!context) throw new Error("Could not read this image. Try a different image file.");
 
     let currentScale = scale;
     for (let attempt = 0; attempt < 7; attempt += 1) {
@@ -199,7 +220,7 @@ async function normalizeImage(file) {
     throw new Error("This image is still too large after conversion. Choose a smaller image.");
   } catch (error) {
     if (error.name === "SecurityError") {
-      throw new Error("This image cannot be converted safely. Try another image file.");
+      throw new Error("Could not read this image. Try a different image file.");
     }
     throw error;
   } finally {
@@ -210,7 +231,7 @@ async function normalizeImage(file) {
 async function acceptFile(slot, file) {
   if (!file) return;
   if (file.size > MAX_IMAGE_BYTES) {
-    showToast("This file is too large. Each image must be 10 MB or smaller.", "error");
+    showToast("Each image must be 10 MB or smaller.");
     return;
   }
   const token = Symbol(slot);
@@ -223,7 +244,7 @@ async function acceptFile(slot, file) {
     if (old) URL.revokeObjectURL(old.previewUrl);
     state.files[slot] = {
       file: normalized,
-      name: file.name || "Image",
+      name: file.name,
       originalSize: file.size,
       previewUrl: URL.createObjectURL(normalized)
     };
@@ -247,13 +268,19 @@ function removeFile(slot) {
 }
 
 function updateGenerateEnabled() {
-  const filled = requiredSlots().every((slot) => Boolean(state.files[slot]));
+  const required = requiredSlots();
+  const added = required.filter((slot) => state.files[slot]).length;
+  const filled = added === required.length;
+  uploadCount.textContent = `${added} of ${required.length} added`;
   generateButton.disabled = state.generating || pendingUploads.size > 0 || !filled;
+  generateHelp.textContent = pendingUploads.size ? "Preparing your photos…" : filled ? "Your photos are ready." : "Add the required photos to get started.";
 }
 
 function setSelected(selector, attribute, value) {
   document.querySelectorAll(selector).forEach((button) => {
-    button.classList.toggle("selected", button.dataset[attribute] === value);
+    const selected = button.dataset[attribute] === value;
+    button.classList.toggle("selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
   });
 }
 
@@ -268,7 +295,7 @@ async function imageAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error("Could not read one of the selected images."));
+    reader.onerror = () => reject(new Error("Could not read this image. Try a different image file."));
     reader.readAsDataURL(file);
   });
 }
@@ -276,24 +303,33 @@ async function imageAsDataUrl(file) {
 function setGenerating(value) {
   state.generating = value;
   loadingOverlay.classList.toggle("hidden", !value);
-  generateButton.querySelector("span:nth-child(2)").textContent = value ? "Creating…" : "Generate look";
-  generateButton.disabled = value || !requiredSlots().every((slot) => Boolean(state.files[slot]));
+  document.querySelector("#generate-label").textContent = value ? "Creating…" : "Generate look";
+  previewStatus.textContent = value ? "Generating…" : state.resultUrl ? "Generated image" : "Example image";
+  updateGenerateEnabled();
   if (!value) state.controller = null;
 }
 
 async function generate() {
   if (state.generating) return;
   if (!state.session) {
-    showToast("Your sign-in connection is not ready. Check the login integration setup.", "error");
+    showToast("Sign in or add a Gemini key in Manage API key to continue.");
     return;
   }
   if (!state.session.hasUserKey) {
-    keyDialog.showModal();
+    showToast("Add your Gemini key in Manage API key to generate a look.");
     return;
   }
   state.controller = new AbortController();
   setGenerating(true);
+  if (window.matchMedia("(max-width: 725px)").matches) previewTitle.focus();
   try {
+    const settings = {
+      mode: state.mode,
+      pose: state.pose,
+      ratio: state.ratio,
+      quality: state.quality,
+      prompt: document.querySelector("#custom-prompt").value
+    };
     const images = await Promise.all(Object.entries(state.files)
       .filter(([slot]) => visibleSlots().includes(slot))
       .map(async ([slot, value]) => ({ slot, dataUrl: await imageAsDataUrl(value.file) })));
@@ -301,75 +337,110 @@ async function generate() {
       method: "POST",
       headers: { "content-type": "application/json" },
       signal: state.controller.signal,
-      body: JSON.stringify({
-        mode: state.mode,
-        pose: state.pose,
-        ratio: state.ratio,
-        quality: state.quality,
-        prompt: document.querySelector("#custom-prompt").value,
-        images
-      })
+      body: JSON.stringify({ ...settings, images })
     });
     const data = await response.json();
     if (!response.ok) {
       if (response.status === 402) {
         await refreshSession();
-        if (state.session && !state.session.hasUserKey) keyDialog.showModal();
       }
       throw new Error(data.error || "Generation failed. Please try again.");
     }
     if (state.resultUrl) URL.revokeObjectURL(state.resultUrl);
     state.resultUrl = data.image;
     resultImage.src = data.image;
-    previewCard.classList.add("has-result");
-    resetPreviewHover();
+    previewCaption.textContent = "Your try-on image is ready.";
     resultImage.classList.remove("hidden");
     previewEmpty.classList.add("hidden");
     imageActions.classList.remove("hidden");
     state.feedback = null;
     updateFeedbackButtons();
-    showToast("Your try-on look is ready.", "success");
+    showToast("Your try-on image is ready.", "success");
   } catch (error) {
-    if (error.name !== "AbortError") showToast(error.message || "Generation failed. Please try again.", "error");
+    if (error.name !== "AbortError") showToast(error instanceof TypeError ? "Generation failed. Please try again." : error.message);
   } finally {
     setGenerating(false);
   }
 }
 
 function updateFeedbackButtons() {
-  document.querySelector("#good-button").classList.toggle("selected", state.feedback === "good");
-  document.querySelector("#bad-button").classList.toggle("selected", state.feedback === "bad");
+  for (const rating of ["good", "bad"]) {
+    const button = document.querySelector(`#${rating}-button`);
+    button.setAttribute("aria-pressed", String(state.feedback === rating));
+    button.classList.toggle("selected", state.feedback === rating);
+  }
 }
 
-async function refreshSession() {
+async function refreshSession({ promptForKey = false } = {}) {
   try {
     const response = await fetch("/api/session", { cache: "no-store" });
     if (!response.ok) {
       const data = await response.json();
       state.session = null;
-      document.querySelector("#credit-status").textContent = response.status === 401 ? "Signed out" : "Login setup needed";
+      accountStatus.textContent = response.status === 401 ? "Signed out" : "Login setup needed";
       document.querySelector("#login-button").classList.toggle("hidden", response.status !== 401);
       document.querySelector("#logout-button").classList.add("hidden");
-      document.querySelector("#add-key-button").classList.add("hidden");
+      document.querySelector("#add-key-button").classList.toggle("hidden", response.status !== 401);
       document.querySelector("#remove-key-button").classList.add("hidden");
-      if (response.status !== 401 && data.error) showToast(data.error, "error");
+      keySubmitLabel.textContent = "Sign in & save key";
+      if (response.status === 401 && promptForKey && !hasSeenKeyPrompt()) {
+        rememberKeyPrompt();
+        if (!keyDialog.open) keyDialog.showModal();
+      }
+      if (response.status !== 401 && data.error) showToast(data.error);
       return;
     }
     state.session = await response.json();
-    const statusText = state.session.hasUserKey ? "Personal API key active" : "Gemini key required";
-    document.querySelector("#credit-status").textContent = statusText;
-    const addButton = document.querySelector("#add-key-button");
-    addButton.textContent = state.session.hasUserKey ? "Manage API key" : "Add API key";
-    addButton.classList.remove("hidden");
+    accountStatus.textContent = state.session.hasUserKey ? "Personal API key active" : "Gemini key required";
+    document.querySelector("#add-key-button").classList.remove("hidden");
     document.querySelector("#remove-key-button").classList.toggle("hidden", !state.session.hasUserKey);
     document.querySelector("#login-button").classList.add("hidden");
     document.querySelector("#logout-button").classList.remove("hidden");
+    keySubmitLabel.textContent = "Verify & save key";
+    if (promptForKey && state.session.needsKeySetup) void showFirstKeyPrompt(state.session);
   } catch {
     state.session = null;
-    document.querySelector("#credit-status").textContent = "Account unavailable";
+    accountStatus.textContent = "Account unavailable";
     document.querySelector("#logout-button").classList.add("hidden");
     document.querySelector("#add-key-button").classList.add("hidden");
   }
+}
+
+function hasSeenKeyPrompt() {
+  try {
+    return keyPromptSeen || localStorage.getItem(KEY_PROMPT_STORAGE) === "1";
+  } catch {
+    return keyPromptSeen;
+  }
+}
+
+function rememberKeyPrompt() {
+  keyPromptSeen = true;
+  try {
+    localStorage.setItem(KEY_PROMPT_STORAGE, "1");
+  } catch {
+    // The in-memory flag still prevents repeat prompts on this page.
+  }
+}
+
+async function showFirstKeyPrompt(session) {
+  try {
+    const response = await fetch("/api/key/setup-prompt", { method: "POST" });
+    if (!response.ok) return;
+    const { showPrompt } = await response.json();
+    if (showPrompt && state.session === session && !hasSeenKeyPrompt() && !keyDialog.open) {
+      rememberKeyPrompt();
+      keyDialog.showModal();
+    }
+  } catch {
+    // Users can still open the form from Manage API key.
+  }
+}
+
+async function signIn() {
+  const response = await fetch("/api/login", { method: "POST" });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Could not sign in. Please try again.");
 }
 
 document.querySelectorAll(".mode-button").forEach((button) => button.addEventListener("click", () => {
@@ -398,9 +469,6 @@ document.querySelectorAll(".option-button[data-quality]").forEach((button) => bu
 
 document.querySelector("#generate-button").addEventListener("click", generate);
 document.querySelector("#stop-button").addEventListener("click", () => state.controller?.abort());
-document.querySelector("#custom-prompt").addEventListener("input", (event) => {
-  document.querySelector("#prompt-counter").textContent = `${event.target.value.length} characters`;
-});
 document.querySelector("#download-button").addEventListener("click", () => {
   if (!state.resultUrl) return;
   const link = document.createElement("a");
@@ -420,40 +488,53 @@ document.querySelector("#bad-button").addEventListener("click", () => {
 });
 
 document.querySelector("#add-key-button").addEventListener("click", () => keyDialog.showModal());
+function setKeyVisibility(visible) {
+  keyInput.type = visible ? "text" : "password";
+  keyVisibility.textContent = visible ? "Hide" : "Show";
+  keyVisibility.setAttribute("aria-label", visible ? "Hide API key" : "Show API key");
+}
+keyVisibility.addEventListener("click", () => setKeyVisibility(keyInput.type === "password"));
 keyDialog.addEventListener("close", () => {
-  document.querySelector("#api-key-input").value = "";
+  keyInput.value = "";
+  setKeyVisibility(false);
   keyError.classList.add("hidden");
 });
 document.querySelector("#key-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   keyError.classList.add("hidden");
   const button = document.querySelector("#save-key-button");
-  const key = document.querySelector("#api-key-input").value.trim();
+  const key = keyInput.value.trim();
   if (!key) {
     keyError.textContent = "Enter your Gemini API key.";
     keyError.classList.remove("hidden");
     return;
   }
   button.disabled = true;
-  button.textContent = "Verifying securely…";
   try {
+    if (!state.session) {
+      keySubmitLabel.textContent = "Signing in…";
+      await signIn();
+      await refreshSession();
+      if (!state.session) throw new Error("Could not sign in. Please try again.");
+    }
+    keySubmitLabel.textContent = "Verifying key…";
     const response = await fetch("/api/key", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ key })
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Could not verify this key.");
-    document.querySelector("#api-key-input").value = "";
+    if (!response.ok) throw new Error(result.error || "Could not verify this key. Check it and try again.");
+    keyInput.value = "";
     keyDialog.close();
     await refreshSession();
     showToast("Key verified and saved securely.", "success");
   } catch (error) {
-    keyError.textContent = error.message;
+    keyError.textContent = error instanceof TypeError ? "Could not verify this key. Check it and try again." : error.message;
     keyError.classList.remove("hidden");
   } finally {
     button.disabled = false;
-    button.innerHTML = "Verify &amp; save key <span>↗</span>";
+    keySubmitLabel.textContent = state.session ? "Verify & save key" : "Sign in & save key";
   }
 });
 
@@ -462,12 +543,12 @@ document.querySelector("#remove-key-button").addEventListener("click", async () 
   try {
     const response = await fetch("/api/key", { method: "DELETE" });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Could not delete the key.");
+    if (!response.ok) throw new Error(data.error || "Could not remove the key. Please try again.");
     keyDialog.close();
     await refreshSession();
     showToast("Your saved key was removed.", "success");
   } catch (error) {
-    showToast(error.message, "error");
+    showToast(error instanceof TypeError ? "Could not remove the key. Please try again." : error.message);
   }
 });
 
@@ -475,62 +556,33 @@ document.querySelector("#logout-button").addEventListener("click", async () => {
   try {
     const response = await fetch("/api/logout", { method: "POST" });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Could not log out.");
+    if (!response.ok) throw new Error(data.error || "Could not sign out. Please try again.");
     Object.values(state.files).forEach((entry) => URL.revokeObjectURL(entry.previewUrl));
     state.files = {};
     if (state.resultUrl?.startsWith("blob:")) URL.revokeObjectURL(state.resultUrl);
     state.resultUrl = null;
     resultImage.removeAttribute("src");
-    previewCard.classList.remove("has-result");
-    resetPreviewHover();
+    previewStatus.textContent = "Example image";
+    previewCaption.textContent = "Your generated image will appear here.";
     resultImage.classList.add("hidden");
     previewEmpty.classList.remove("hidden");
     imageActions.classList.add("hidden");
     renderUploads();
     await refreshSession();
-    showToast("You are logged out.", "success");
+    showToast("You are signed out.", "success");
   } catch (error) {
-    showToast(error.message, "error");
+    showToast(error instanceof TypeError ? "Could not sign out. Please try again." : error.message);
   }
 });
 
 document.querySelector("#login-button").addEventListener("click", async () => {
   try {
-    const response = await fetch("/api/login", { method: "POST" });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Could not sign in.");
-    await refreshSession();
+    await signIn();
+    await refreshSession({ promptForKey: true });
     showToast("You are signed in.", "success");
   } catch (error) {
-    showToast(error.message, "error");
+    showToast(error instanceof TypeError ? "Could not sign in. Please try again." : error.message);
   }
-});
-
-function resetPreviewHover() {
-  previewCard.style.setProperty("--mx", "50%");
-  previewCard.style.setProperty("--my", "50%");
-  previewCard.style.setProperty("--star-x", "0px");
-  previewCard.style.setProperty("--star-y", "0px");
-}
-
-previewCard.addEventListener("pointermove", (event) => {
-  if (previewCard.classList.contains("has-result")) return;
-  const bounds = previewCard.getBoundingClientRect();
-  if (!bounds.width || !bounds.height) return;
-  const x = event.clientX - bounds.left;
-  const y = event.clientY - bounds.top;
-  const px = Math.max(0, Math.min(1, x / bounds.width));
-  const py = Math.max(0, Math.min(1, y / bounds.height));
-  previewCard.style.setProperty("--mx", `${px * 100}%`);
-  previewCard.style.setProperty("--my", `${py * 100}%`);
-  if (hasPrecisePointer) {
-    previewCard.style.setProperty("--star-x", `${((px - 0.5) * -16).toFixed(1)}px`);
-    previewCard.style.setProperty("--star-y", `${((py - 0.5) * -12).toFixed(1)}px`);
-  }
-});
-
-previewCard.addEventListener("pointerleave", () => {
-  resetPreviewHover();
 });
 
 window.addEventListener("beforeunload", () => {
@@ -539,4 +591,4 @@ window.addEventListener("beforeunload", () => {
 });
 
 renderUploads();
-refreshSession();
+refreshSession({ promptForKey: true });

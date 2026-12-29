@@ -22,6 +22,7 @@ const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".jpg": "image/jpeg",
   ".svg": "image/svg+xml"
 };
 let storeQueue = Promise.resolve();
@@ -68,7 +69,7 @@ async function encryptionKey() {
 
 function signedSubject(req) {
   if (LOCAL_DEV_AUTH && isLoopbackRequest(req)) {
-    if (/(^|;\s*)365_kp_logged_out=1(?:;|$)/.test(req.headers.cookie || "")) return null;
+    if (!/(^|;\s*)studio_local_session=1(?:;|$)/.test(req.headers.cookie || "")) return null;
     return createHash("sha256").update("365-kp-local-development-account").digest("hex");
   }
   const subject = req.headers["x-authenticated-user"];
@@ -100,6 +101,10 @@ async function loadStore() {
     if (error.code === "ENOENT") return { accounts: {} };
     throw error;
   }
+}
+
+function needsKeySetup(account) {
+  return !account?.encryptedKey && !account?.keySetupShown;
 }
 
 async function withStoreUpdate(update) {
@@ -263,11 +268,11 @@ async function handleApi(req, res, url) {
   const configurationIssue = configError(req);
   if (configurationIssue) return sendJson(res, 503, { error: configurationIssue });
   if (LOCAL_DEV_AUTH && isLoopbackRequest(req) && req.method === "POST" && url.pathname === "/api/logout") {
-    res.setHeader("set-cookie", "365_kp_logged_out=1; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400");
+    res.setHeader("set-cookie", "studio_local_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
     return sendJson(res, 200, { ok: true });
   }
   if (LOCAL_DEV_AUTH && isLoopbackRequest(req) && req.method === "POST" && url.pathname === "/api/login") {
-    res.setHeader("set-cookie", "365_kp_logged_out=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
+    res.setHeader("set-cookie", "studio_local_session=1; Path=/; HttpOnly; SameSite=Strict");
     return sendJson(res, 200, { ok: true });
   }
   if (req.method === "POST" && url.pathname === "/api/logout") {
@@ -278,7 +283,21 @@ async function handleApi(req, res, url) {
 
   if (req.method === "GET" && url.pathname === "/api/session") {
     const store = await loadStore();
-    return sendJson(res, 200, { hasUserKey: Boolean(store.accounts[accountId]?.encryptedKey) });
+    const account = store.accounts[accountId];
+    return sendJson(res, 200, {
+      hasUserKey: Boolean(account?.encryptedKey),
+      needsKeySetup: needsKeySetup(account)
+    });
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/key/setup-prompt") {
+    const showPrompt = await withStoreUpdate((store) => {
+      const account = store.accounts[accountId];
+      if (!needsKeySetup(account)) return false;
+      store.accounts[accountId] = { ...account, keySetupShown: true };
+      return true;
+    });
+    return sendJson(res, 200, { showPrompt });
   }
 
   if (req.method === "POST" && url.pathname === "/api/key") {
@@ -301,7 +320,7 @@ async function handleApi(req, res, url) {
     if (!response.ok) return sendJson(res, 401, { error: "Gemini rejected that key or it cannot access the configured image model." });
     const saved = await encryptedKey(key);
     await withStoreUpdate((store) => {
-      store.accounts[accountId] = { ...store.accounts[accountId], encryptedKey: saved };
+      store.accounts[accountId] = { ...store.accounts[accountId], encryptedKey: saved, keySetupShown: true };
     });
     return sendJson(res, 200, { ok: true });
   }
@@ -309,7 +328,10 @@ async function handleApi(req, res, url) {
   if (req.method === "DELETE" && url.pathname === "/api/key") {
     await withStoreUpdate((store) => {
       const account = store.accounts[accountId];
-      if (account) account.encryptedKey = null;
+      if (account?.encryptedKey) {
+        account.encryptedKey = null;
+        account.keySetupShown = true;
+      }
     });
     return sendJson(res, 200, { ok: true });
   }
@@ -324,7 +346,7 @@ async function handleApi(req, res, url) {
     } catch {
       return sendJson(res, 503, { error: "The saved API key cannot be decrypted. Delete it and add it again." });
     }
-    if (!apiKey) return sendJson(res, 402, { error: "Add your Gemini API key to continue." });
+    if (!apiKey) return sendJson(res, 402, { error: "Add your Gemini key in Manage API key to generate a look." });
 
     const generationController = new AbortController();
     res.on("close", () => {

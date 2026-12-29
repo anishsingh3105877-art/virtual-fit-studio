@@ -11,8 +11,10 @@ output controls, and a Gemini image-generation adapter.
    Keep the terminal open while using the app. Press `Ctrl+C` to stop it.
    This development mode creates a local-only account and permits key entry
    over loopback HTTP; never expose it beyond your own computer.
-3. Click **Add API key** in the browser, paste your Gemini key, and click
-   **Verify & save key**. Use **Manage API key** to replace or remove it later.
+3. On the first signed-out visit in your browser, the studio asks for your
+   Gemini key. Paste it and click **Sign in & save key**. The studio saves
+   the key after signing you in. Open **Manage API key** to add, replace,
+   or remove your key later.
 
 If port 3000 is busy, stop the previous preview with `Ctrl+C` in its terminal.
 To use port 3001 instead, run `$env:PORT = '3001'` and then `npm run dev` in

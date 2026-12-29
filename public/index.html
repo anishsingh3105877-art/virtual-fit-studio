@@ -3,131 +3,184 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#101114">
-    <title>Anish's studio</title>
+    <meta name="theme-color" content="#f7f5ef">
+    <title>Anish’s Studio — Virtual Try-On</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/styles.css">
+    <script src="/guide.js" defer></script>
     <script src="/app.js" defer></script>
   </head>
   <body>
-    <div class="app-shell">
-      <header class="topbar">
-        <a class="brand" href="/" aria-label="Anish's studio home">
-          <span class="brand-mark" aria-hidden="true">AS</span>
-          <span>Anish's studio</span>
+    <a class="skip-link" href="#setup">Skip to try-on setup</a>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="/" aria-label="Anish’s Studio home">
+          <span class="brand-mark" aria-hidden="true">a<span>.</span></span>
+          <span>Anish’s Studio</span>
         </a>
-        <div class="account-tools">
-          <span class="credit-pill" id="credit-status">Checking account…</span>
-          <span class="model-badge"><span aria-hidden="true">✓</span> Nano Banana 2.1</span>
-          <button class="button button-quiet hidden" id="add-key-button" type="button">Add API key</button>
-          <button class="button button-quiet hidden" id="login-button" type="button">Sign in</button>
-          <button class="button button-quiet hidden" id="logout-button" type="button">Log out</button>
+        <div class="studio-tools">
+          <button class="button button-text" id="guide-button" type="button" aria-haspopup="dialog" aria-controls="guide-dialog">User guide</button>
         </div>
-      </header>
+        <div class="account-tools">
+          <span class="account-status" id="credit-status" role="status">Checking account…</span>
+          <button class="button button-quiet hidden" id="add-key-button" type="button">Manage API key</button>
+          <button class="button button-text hidden" id="login-button" type="button">Sign in</button>
+          <button class="button button-text hidden" id="logout-button" type="button">Sign out</button>
+        </div>
+      </div>
+    </header>
 
-      <main class="workspace">
-        <aside class="side-panel" aria-label="Try-on setup">
-          <section class="panel-section">
-            <div class="section-heading">
-              <span class="step-number">01</span>
-              <div><h2>Choose your mode</h2><p>What are we styling today?</p></div>
-            </div>
+    <main class="workspace">
+      <section class="intro" aria-labelledby="studio-title">
+        <h1 id="studio-title"><span>Try on a</span> <em>new look.</em></h1>
+        <p>Upload a model photo and garment photos to see how they look together.</p>
+      </section>
+
+      <div class="studio-grid">
+        <section class="setup" id="setup" aria-label="Try-on setup">
+          <div class="panel-section">
+            <h2>What are you trying on?</h2>
             <div class="mode-grid" role="group" aria-label="Try-on mode">
-              <button class="mode-button selected" data-mode="top" type="button"><span class="mode-icon">↑</span>Top wear</button>
-              <button class="mode-button" data-mode="bottom" type="button"><span class="mode-icon">↓</span>Bottom wear</button>
-              <button class="mode-button" data-mode="outfit" type="button"><span class="mode-icon">↕</span>Full outfit</button>
-            </div>
-          </section>
-
-          <section class="panel-section uploads-section">
-            <div class="section-heading">
-              <span class="step-number">02</span>
-              <div><h2>Add your references</h2><p>Product-only mockups work best</p></div>
-            </div>
-            <div class="upload-list" id="upload-list"></div>
-          </section>
-
-          <section class="panel-section output-section">
-            <div class="section-heading">
-              <span class="step-number">03</span>
-              <div><h2>Output</h2><p>Choose your image format</p></div>
-            </div>
-            <label class="control-label">Aspect ratio</label>
-            <div class="option-row" id="ratio-options" role="group" aria-label="Aspect ratio">
-              <button type="button" class="option-button" data-ratio="1:1">1:1</button>
-              <button type="button" class="option-button selected" data-ratio="3:4">3:4</button>
-              <button type="button" class="option-button" data-ratio="9:16">9:16</button>
-              <button type="button" class="option-button" data-ratio="4:3">4:3</button>
-              <button type="button" class="option-button" data-ratio="16:9">16:9</button>
-              <button type="button" class="option-button" data-ratio="A4+">A4+</button>
-            </div>
-            <label class="control-label quality-label">Quality</label>
-            <div class="option-row quality-row" role="group" aria-label="Image quality">
-              <button type="button" class="option-button selected" data-quality="1K">1K</button>
-              <button type="button" class="option-button" data-quality="2K">2K</button>
-            </div>
-          </section>
-        </aside>
-
-        <section class="studio-panel" aria-label="Try-on preview">
-          <div class="preview-card" id="preview-card">
-            <div class="preview-empty" id="preview-empty">
-              <div class="empty-art" aria-hidden="true"><span>✦</span><span>◌</span><span>✧</span></div>
-              <p class="eyebrow">YOUR NEXT LOOK</p>
-              <h1>Your image, reimagined.</h1>
-              <p class="empty-copy">Add your model and product references, then create a look that feels like you.</p>
-            </div>
-            <img class="result-image hidden" id="result-image" alt="Generated virtual try-on image">
-            <div class="loading-overlay hidden" id="loading-overlay" aria-live="polite">
-              <div class="loader-orbit"><span></span><span></span><span></span></div>
-              <p class="loading-title">Creating your look</p>
-              <p class="loading-copy">Matching the details, fabric and fit…</p>
-              <button class="button button-quiet stop-button" id="stop-button" type="button">Stop</button>
-            </div>
-            <div class="preview-tag"><span class="tag-dot"></span>TRY-ON PREVIEW</div>
-            <div class="image-actions hidden" id="image-actions">
-              <button class="icon-button" id="good-button" type="button" aria-label="Good result" title="Good result">♡</button>
-              <button class="icon-button" id="bad-button" type="button" aria-label="Bad result" title="Bad result">⌁</button>
-              <button class="button download-button" id="download-button" type="button">Download <span>↓</span></button>
+              <button class="mode-button selected" data-mode="top" type="button" aria-pressed="true">Top wear</button>
+              <button class="mode-button" data-mode="bottom" type="button" aria-pressed="false">Bottom wear</button>
+              <button class="mode-button" data-mode="outfit" type="button" aria-pressed="false">Full outfit</button>
             </div>
           </div>
 
-          <div class="creation-controls">
-            <div class="pose-controls">
-              <div class="pose-title"><span class="control-label">POSE</span><span class="pose-hint">One view per generation</span></div>
-              <div class="pose-list" role="group" aria-label="Pose">
-                <button class="pose-button selected" data-pose="front" type="button"><span class="pose-glyph">◉</span>Front</button>
-                <button class="pose-button" data-pose="side1" type="button"><span class="pose-glyph">◖</span>Side 1</button>
-                <button class="pose-button" data-pose="side2" type="button"><span class="pose-glyph">◗</span>Side 2</button>
-                <button class="pose-button" data-pose="back" type="button"><span class="pose-glyph">◎</span>Back</button>
-                <button class="pose-button" data-pose="mood" type="button"><span class="pose-glyph">✧</span>Mood</button>
-                <button class="pose-button" data-pose="any" type="button"><span class="pose-glyph">✳</span>Any pose</button>
+          <div class="panel-section uploads-section">
+            <div class="section-heading">
+              <h2>Add your photos</h2>
+              <span class="upload-count" id="upload-count" role="status">0 of 2 added</span>
+            </div>
+            <p class="section-copy">Use a clear photo of an adult and a separate photo of each garment.</p>
+            <div class="upload-list" id="upload-list"></div>
+          </div>
+
+          <details class="settings" id="look-settings">
+            <summary>
+              <span><strong>Customize your look</strong><span class="settings-description">Pose, image format, or creative direction</span></span>
+              <span class="settings-indicator" aria-hidden="true"></span>
+            </summary>
+            <div class="settings-fields">
+              <div>
+                <h3 class="control-label">Pose</h3>
+                <div class="option-row" role="group" aria-label="Pose">
+                  <button class="pose-button" data-pose="any" type="button" aria-pressed="false">Any pose</button>
+                </div>
+                <p class="back-hint hidden" id="back-hint">A photo of the back of the garment can help preserve its details. Add it above.</p>
+              </div>
+              <div>
+                <h3 class="control-label">Aspect ratio</h3>
+                <div class="option-row" role="group" aria-label="Aspect ratio" dir="ltr">
+                  <button type="button" class="option-button" data-ratio="1:1" aria-pressed="false">1:1</button>
+                  <button type="button" class="option-button selected" data-ratio="3:4" aria-pressed="true">3:4</button>
+                  <button type="button" class="option-button" data-ratio="9:16" aria-pressed="false">9:16</button>
+                  <button type="button" class="option-button" data-ratio="4:3" aria-pressed="false">4:3</button>
+                  <button type="button" class="option-button" data-ratio="16:9" aria-pressed="false">16:9</button>
+                  <button type="button" class="option-button" data-ratio="A4+" aria-pressed="false">A4+</button>
+                </div>
+              </div>
+              <div>
+                <h3 class="control-label">Resolution</h3>
+                <div class="option-row" role="group" aria-label="Image resolution" dir="ltr">
+                  <button type="button" class="option-button selected" data-quality="1K" aria-pressed="true">1K</button>
+                  <button type="button" class="option-button" data-quality="2K" aria-pressed="false">2K</button>
+                </div>
+              </div>
+              <div>
+                <label class="control-label" for="custom-prompt"><span class="label-primary">Creative direction</span> <span>(optional)</span></label>
+                <textarea id="custom-prompt" rows="3" placeholder="For example, soft daylight with a neutral backdrop."></textarea>
               </div>
             </div>
-            <p class="back-hint hidden" id="back-hint">Product back unknown? Add an optional back mockup in References for a more faithful result.</p>
-            <div class="prompt-heading"><label for="custom-prompt">YOUR CUSTOM DIRECTION <span>· optional</span></label><span id="prompt-counter">0 characters</span></div>
-            <div class="prompt-composer">
-              <textarea id="custom-prompt" placeholder="Describe the background, lighting, pose detail or mood… With no prompt, keep the original background."></textarea>
-              <button class="generate-button" id="generate-button" type="button" disabled><span class="generate-icon">✳</span><span>Generate look</span><span class="generate-arrow">↗</span></button>
+          </details>
+
+          <div class="setup-actions">
+            <button class="generate-button" id="generate-button" type="button" aria-describedby="generate-help" disabled>
+              <span class="generate-icon" aria-hidden="true">✦</span><span id="generate-label">Generate look</span><span class="generate-arrow" aria-hidden="true">→</span>
+            </button>
+            <p id="generate-help">Add the required photos to get started.</p>
+          </div>
+        </section>
+
+        <section class="studio-panel" id="preview" aria-labelledby="preview-title">
+          <header class="preview-header">
+            <h2 id="preview-title" tabindex="-1">Preview</h2>
+            <span id="preview-status" role="status">Example image</span>
+          </header>
+          <div class="preview-card" id="preview-card">
+            <div class="preview-empty" id="preview-empty">
+              <img class="example-image" src="/studio-example.jpg" alt="Example outfit with an olive jacket and cream trousers" width="1120" height="1120" fetchpriority="high">
+            </div>
+            <img class="result-image hidden" id="result-image" alt="Generated virtual try-on image">
+            <div class="loading-overlay hidden" id="loading-overlay">
+              <span class="spinner" aria-hidden="true"></span>
+              <p class="loading-title">Creating your look</p>
+              <p class="loading-copy">The result will appear here.</p>
+              <span class="loading-progress" aria-hidden="true"></span>
+              <button class="button button-quiet" id="stop-button" type="button">Cancel generation</button>
+            </div>
+          </div>
+          <div class="preview-footer">
+            <p id="preview-caption">Your generated image will appear here.</p>
+            <div class="image-actions hidden" id="image-actions" role="group" aria-label="Result actions">
+              <button class="icon-button" id="good-button" type="button" aria-label="Good result" aria-pressed="false" title="Good result">♡</button>
+              <button class="icon-button" id="bad-button" type="button" aria-label="Bad result" aria-pressed="false" title="Bad result">−</button>
+              <button class="button download-button" id="download-button" type="button"><span>Download</span><span aria-hidden="true">↓</span></button>
             </div>
           </div>
         </section>
-      </main>
-      <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
-    </div>
+      </div>
+    </main>
 
-    <dialog class="key-dialog" id="key-dialog" aria-labelledby="key-title">
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <p><span>Designed and created by</span> <strong><bdi>Anish Singh</bdi></strong></p>
+        <a class="instagram-link" href="https://www.instagram.com/whatanish/" target="_blank" rel="noopener noreferrer" aria-label="Whatanish on Instagram (opens in a new tab)">
+          <span>Whatanish</span><span class="instagram-arrow" aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </footer>
+
+    <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+    <dialog class="key-dialog guide-dialog" id="guide-dialog" lang="en" dir="ltr" aria-labelledby="guide-title">
       <form method="dialog" class="dialog-close-form"><button class="dialog-close" aria-label="Close dialog">×</button></form>
-      <div class="dialog-sparkle">✳</div>
-      <h2 id="key-title">Your Gemini API key</h2>
-      <p class="dialog-copy">Add your key to generate try-on images. We verify it with Gemini and store it encrypted for your account.</p>
+      <h2 id="guide-title" tabindex="-1" autofocus data-text="guideTitle">How to generate a try-on image</h2>
+      <div class="guide-language">
+        <label for="guide-language" data-text="language">Change language</label>
+        <select id="guide-language">
+          <option value="en" lang="en">English</option>
+          <option value="hi" lang="hi">हिन्दी</option>
+          <option value="pa" lang="pa">ਪੰਜਾਬੀ</option>
+          <option value="ur" lang="ur">اردو</option>
+        </select>
+      </div>
+      <ol class="guide-steps">
+        <li><h3 data-text="guideKey">Connect your Gemini key</h3><p data-text="guideKeyBody">Paste your Gemini API key in the welcome popup or open Manage API key. Choose Sign in &amp; save key or Verify &amp; save key.</p></li>
+        <li><h3 data-text="guideMode">Choose what to try on</h3><p data-text="guideModeBody">Pick Top wear, Bottom wear, or Full outfit. The studio will show the garment photos needed for that choice.</p></li>
+        <li><h3 data-text="guidePhotos">Upload your photos</h3><p data-text="guidePhotosBody">Add a clear photo of an adult and a separate photo of each required garment. Use photos you have permission to use. Each file must be 10 MB or smaller.</p></li>
+        <li><h3 data-text="guideSettings">Adjust the settings if you like</h3><p data-text="guideSettingsBody">Open Customize your look to change the aspect ratio or resolution, or describe the lighting or background you want. You can also keep the defaults.</p></li>
+        <li><h3 data-text="guideGenerate">Generate and download</h3><p data-text="guideGenerateBody">Choose Generate look and wait for the result in Preview. Choose Download to save it. You can change the photos or settings and generate again.</p></li>
+      </ol>
+      <form method="dialog"><button class="generate-button" type="submit" data-text="guideDone">Got it</button></form>
+    </dialog>
+    <dialog class="key-dialog" id="key-dialog" aria-labelledby="key-title" aria-describedby="key-description">
+      <form method="dialog" class="dialog-close-form"><button class="dialog-close" aria-label="Close dialog">×</button></form>
+      <span class="dialog-mark" aria-hidden="true">✦</span>
+      <h2 id="key-title" tabindex="-1" autofocus>Connect your Gemini key</h2>
+      <p class="dialog-copy" id="key-description">Your key lets the studio generate try-on images. It’s saved encrypted to your account.</p>
       <form id="key-form" autocomplete="off">
-        <label class="key-label" for="api-key-input">Gemini API key</label>
-        <input id="api-key-input" class="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your API key">
-        <p class="dialog-error hidden" id="key-error"></p>
-        <button class="generate-button dialog-submit" id="save-key-button" type="submit">Verify &amp; save key <span>↗</span></button>
+        <label class="control-label" for="api-key-input">Gemini API key</label>
+        <div class="key-field">
+          <input id="api-key-input" class="key-input" type="password" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Paste your key" aria-describedby="key-error">
+          <button type="button" class="button button-text key-visibility" id="key-visibility" aria-controls="api-key-input" aria-label="Show API key">Show</button>
+        </div>
+        <p class="dialog-error hidden" id="key-error" role="alert"></p>
+        <button class="generate-button dialog-submit" id="save-key-button" type="submit"><span id="save-key-label">Verify &amp; save key</span><span class="dialog-arrow" aria-hidden="true">→</span></button>
       </form>
-      <button class="button button-quiet remove-key-button hidden" id="remove-key-button" type="button">Remove saved key</button>
+      <div class="dialog-links">
+        <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer"><span>Get a Gemini API key</span><span aria-hidden="true">↗</span></a>
+        <button class="button button-text remove-key-button hidden" id="remove-key-button" type="button">Remove saved key</button>
+      </div>
     </dialog>
   </body>
 </html>
