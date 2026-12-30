@@ -11,6 +11,9 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT, "public");
 const PORT = Number(process.env.PORT || 3000);
 const LOCAL_DEV_AUTH = process.argv.includes("--dev-local");
+const googleAuth = !LOCAL_DEV_AUTH && (process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_SECRET)
+  ? (await import("./google-auth.mjs")).configureGoogleAuth(process.env)
+  : null;
 const DEFAULT_IMAGE_MODEL = "gemini-nano-banana-2.1";
 const DEFAULT_SAFETY_MODEL = "gemini-3.8-flash";
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -32,6 +35,7 @@ function isLoopbackRequest(req) {
 }
 
 function configError(req) {
+  if (googleAuth) return googleAuth.error || null;
   if (!process.env.AUTH_HMAC_SECRET || process.env.AUTH_HMAC_SECRET.length < 32) {
     if (LOCAL_DEV_AUTH && isLoopbackRequest(req)) return null;
     return "Authentication integration is not configured. Set AUTH_HMAC_SECRET and connect the trusted login proxy.";
@@ -267,6 +271,16 @@ function validateGeneration(input) {
 async function handleApi(req, res, url) {
   const configurationIssue = configError(req);
   if (configurationIssue) return sendJson(res, 503, { error: configurationIssue });
+  if (googleAuth) {
+    if (await googleAuth.handleRedirect(req, res, url)) return;
+    if (req.method !== "GET" && req.headers.origin !== googleAuth.origin) {
+      return sendJson(res, 403, { error: "Open the studio at its configured HTTPS address and try again." });
+    }
+    if (req.method === "POST" && url.pathname === "/api/logout") {
+      googleAuth.signOut(res);
+      return sendJson(res, 200, { ok: true });
+    }
+  }
   if (LOCAL_DEV_AUTH && isLoopbackRequest(req) && req.method === "POST" && url.pathname === "/api/logout") {
     res.setHeader("set-cookie", "studio_local_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
     return sendJson(res, 200, { ok: true });
@@ -278,8 +292,14 @@ async function handleApi(req, res, url) {
   if (req.method === "POST" && url.pathname === "/api/logout") {
     return sendJson(res, 503, { error: "Connect the login provider's logout endpoint before using production sign-out." });
   }
-  const accountId = signedSubject(req);
-  if (!accountId) return sendJson(res, 401, { error: "Your session is unavailable. Sign in again." });
+  const googleSubject = googleAuth ? await googleAuth.subject(req) : null;
+  const accountId = googleAuth
+    ? (googleSubject && createHash("sha256").update(googleSubject).digest("hex"))
+    : signedSubject(req);
+  if (!accountId) return sendJson(res, 401, {
+    error: "Your session is unavailable. Sign in again.",
+    ...(googleAuth && { signInMethod: "google" })
+  });
 
   if (req.method === "GET" && url.pathname === "/api/session") {
     const store = await loadStore();

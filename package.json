@@ -10,5 +10,9 @@
   },
   "engines": {
     "node": ">=20.6"
+  },
+  "dependencies": {
+    "jose": "^6.3.1",
+    "openid-client": "^6.9.1"
   }
 }

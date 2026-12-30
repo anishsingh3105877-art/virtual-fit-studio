@@ -30,6 +30,7 @@ const toast = document.querySelector("#toast");
 const keyDialog = document.querySelector("#key-dialog");
 const keyError = document.querySelector("#key-error");
 const keySubmitLabel = document.querySelector("#save-key-label");
+const loginButton = document.querySelector("#login-button");
 const keyInput = document.querySelector("#api-key-input");
 const keyVisibility = document.querySelector("#key-visibility");
 const KEY_PROMPT_STORAGE = "studio-key-prompt-seen";
@@ -312,7 +313,7 @@ function setGenerating(value) {
 async function generate() {
   if (state.generating) return;
   if (!state.session) {
-    showToast("Sign in or add a Gemini key in Manage API key to continue.");
+    showToast("Sign in to continue.");
     return;
   }
   if (!state.session.hasUserKey) {
@@ -376,14 +377,17 @@ async function refreshSession({ promptForKey = false } = {}) {
     const response = await fetch("/api/session", { cache: "no-store" });
     if (!response.ok) {
       const data = await response.json();
+      const googleSignIn = data.signInMethod === "google";
       state.session = null;
       accountStatus.textContent = response.status === 401 ? "Signed out" : "Login setup needed";
-      document.querySelector("#login-button").classList.toggle("hidden", response.status !== 401);
+      loginButton.classList.toggle("hidden", response.status !== 401);
+      loginButton.dataset.signInMethod = googleSignIn ? "google" : "";
+      loginButton.textContent = googleSignIn ? "Sign in with Google" : "Sign in";
       document.querySelector("#logout-button").classList.add("hidden");
-      document.querySelector("#add-key-button").classList.toggle("hidden", response.status !== 401);
+      document.querySelector("#add-key-button").classList.toggle("hidden", response.status !== 401 || googleSignIn);
       document.querySelector("#remove-key-button").classList.add("hidden");
       keySubmitLabel.textContent = "Sign in & save key";
-      if (response.status === 401 && promptForKey && !hasSeenKeyPrompt()) {
+      if (response.status === 401 && !googleSignIn && promptForKey && !hasSeenKeyPrompt()) {
         rememberKeyPrompt();
         if (!keyDialog.open) keyDialog.showModal();
       }
@@ -394,7 +398,7 @@ async function refreshSession({ promptForKey = false } = {}) {
     accountStatus.textContent = state.session.hasUserKey ? "Personal API key active" : "Gemini key required";
     document.querySelector("#add-key-button").classList.remove("hidden");
     document.querySelector("#remove-key-button").classList.toggle("hidden", !state.session.hasUserKey);
-    document.querySelector("#login-button").classList.add("hidden");
+    loginButton.classList.add("hidden");
     document.querySelector("#logout-button").classList.remove("hidden");
     keySubmitLabel.textContent = "Verify & save key";
     if (promptForKey && state.session.needsKeySetup) void showFirstKeyPrompt(state.session);
@@ -575,7 +579,11 @@ document.querySelector("#logout-button").addEventListener("click", async () => {
   }
 });
 
-document.querySelector("#login-button").addEventListener("click", async () => {
+loginButton.addEventListener("click", async () => {
+  if (loginButton.dataset.signInMethod === "google") {
+    window.location.assign("/api/auth/google");
+    return;
+  }
   try {
     await signIn();
     await refreshSession({ promptForKey: true });
@@ -591,4 +599,10 @@ window.addEventListener("beforeunload", () => {
 });
 
 renderUploads();
+const currentUrl = new URL(window.location.href);
+if (currentUrl.searchParams.get("signin") === "failed") {
+  currentUrl.searchParams.delete("signin");
+  window.history.replaceState(null, "", currentUrl);
+  showToast("Google sign-in could not be completed. Please try again.");
+}
 refreshSession({ promptForKey: true });
