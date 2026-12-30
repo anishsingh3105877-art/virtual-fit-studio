@@ -1,12 +1,12 @@
-import * as oidc from "openid-client";
+import * as oauth from "openid-client";
 import { EncryptJWT, jwtDecrypt } from "jose";
 
-const FLOW_COOKIE = "__Host-studio_google_flow";
-const SESSION_COOKIE = "__Host-studio_google_session";
+const FLOW_COOKIE = "__Host-studio_github_flow";
+const SESSION_COOKIE = "__Host-studio_github_session";
 const FLOW_SECONDS = 600;
 const SESSION_SECONDS = 8 * 60 * 60;
-const LOGIN_PATH = "/api/auth/google";
-const CALLBACK_PATH = "/api/auth/google/callback";
+const LOGIN_PATH = "/api/auth/github";
+const CALLBACK_PATH = "/api/auth/github/callback";
 
 function cookie(name, value, maxAge) {
   return `${name}=${value}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`;
@@ -17,30 +17,25 @@ function redirect(res, destination) {
   res.end();
 }
 
-export function configureGoogleAuth(env, discover = oidc.discovery) {
-  if (!env.GOOGLE_CLIENT_ID && !env.GOOGLE_CLIENT_SECRET) return null;
+export function configureGitHubAuth(env, request = fetch) {
+  if (!env.GITHUB_CLIENT_ID && !env.GITHUB_CLIENT_SECRET) return null;
 
-  const key = Buffer.from(env.GOOGLE_SESSION_SECRET || "", "base64");
+  const key = Buffer.from(env.GITHUB_SESSION_SECRET || "", "base64");
   const encryptionKey = Buffer.from(env.KEY_ENCRYPTION_SECRET || "", "base64");
   const configuredUrl = env.STUDIO_ORIGIN || env.RENDER_EXTERNAL_URL || "";
   const origin = URL.canParse(configuredUrl) ? new URL(configuredUrl) : null;
-  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || key.length !== 32 || encryptionKey.length !== 32 ||
+  if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET || key.length !== 32 || encryptionKey.length !== 32 ||
       origin?.protocol !== "https:" || origin.href !== `${origin.origin}/`) {
-    return { error: "Google sign-in setup is incomplete. Check GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_SESSION_SECRET, KEY_ENCRYPTION_SECRET and the studio HTTPS URL." };
+    return { error: "GitHub sign-in setup is incomplete. Check GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_SESSION_SECRET, KEY_ENCRYPTION_SECRET and the studio HTTPS URL." };
   }
 
   const callback = new URL(CALLBACK_PATH, origin);
-  let configPromise;
-
-  function config() {
-    configPromise ??= discover(new URL("https://accounts.google.com"), env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET,
-      undefined, { execute: [oidc.enableNonRepudiationChecks] })
-      .catch((error) => {
-        configPromise = undefined;
-        throw error;
-      });
-    return configPromise;
-  }
+  const config = new oauth.Configuration({
+    issuer: "https://github.com",
+    authorization_endpoint: "https://github.com/login/oauth/authorize",
+    token_endpoint: "https://github.com/login/oauth/access_token"
+  }, env.GITHUB_CLIENT_ID, {}, oauth.ClientSecretPost(env.GITHUB_CLIENT_SECRET));
+  config[oauth.customFetch] = request;
 
   async function seal(name, claims, lifetime) {
     return new EncryptJWT(claims)
@@ -71,7 +66,7 @@ export function configureGoogleAuth(env, discover = oidc.discovery) {
     origin: origin.origin,
     async subject(req) {
       const session = await unseal(req, SESSION_COOKIE);
-      return typeof session?.sub === "string" ? `google:${session.sub}` : null;
+      return typeof session?.sub === "string" ? `github:${session.sub}` : null;
     },
     signOut(res) {
       res.setHeader("set-cookie", [cookie(SESSION_COOKIE, "", 0), cookie(FLOW_COOKIE, "", 0)]);
@@ -84,15 +79,13 @@ export function configureGoogleAuth(env, discover = oidc.discovery) {
             redirect(res, new URL(LOGIN_PATH, origin).href);
             return true;
           }
-          const verifier = oidc.randomPKCECodeVerifier();
-          const flow = { verifier, state: oidc.randomState(), nonce: oidc.randomNonce() };
-          const destination = oidc.buildAuthorizationUrl(await config(), {
+          const verifier = oauth.randomPKCECodeVerifier();
+          const flow = { verifier, state: oauth.randomState() };
+          const destination = oauth.buildAuthorizationUrl(config, {
             redirect_uri: callback.href,
-            scope: "openid email",
-            code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
+            code_challenge: await oauth.calculatePKCECodeChallenge(verifier),
             code_challenge_method: "S256",
-            state: flow.state,
-            nonce: flow.nonce
+            state: flow.state
           });
           res.setHeader("set-cookie", cookie(FLOW_COOKIE, await seal(FLOW_COOKIE, flow, FLOW_SECONDS), FLOW_SECONDS));
           redirect(res, destination.href);
@@ -104,15 +97,19 @@ export function configureGoogleAuth(env, discover = oidc.discovery) {
         if (!flow || req.headers.host !== origin.host) throw new Error("Missing login flow");
         const responseUrl = new URL(callback);
         responseUrl.search = url.search;
-        const tokens = await oidc.authorizationCodeGrant(await config(), responseUrl, {
+        const tokens = await oauth.authorizationCodeGrant(config, responseUrl, {
           pkceCodeVerifier: flow.verifier,
-          expectedState: flow.state,
-          expectedNonce: flow.nonce,
-          idTokenExpected: true
+          expectedState: flow.state
         });
-        const sub = tokens.claims()?.sub;
-        if (typeof sub !== "string" || !sub) throw new Error("Missing account ID");
-        const session = await seal(SESSION_COOKIE, { sub }, SESSION_SECONDS);
+        const profile = await request("https://api.github.com/user", {
+          headers: { authorization: `Bearer ${tokens.access_token}`, accept: "application/vnd.github+json" },
+          redirect: "error",
+          signal: AbortSignal.timeout(5_000)
+        });
+        if (!profile.ok) throw new Error("GitHub account lookup failed");
+        const { id } = await profile.json();
+        if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Missing GitHub account ID");
+        const session = await seal(SESSION_COOKIE, { sub: String(id) }, SESSION_SECONDS);
         res.setHeader("set-cookie", [cookie(FLOW_COOKIE, "", 0), cookie(SESSION_COOKIE, session, SESSION_SECONDS)]);
         redirect(res, "/");
       } catch {

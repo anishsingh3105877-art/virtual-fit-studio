@@ -377,17 +377,17 @@ async function refreshSession({ promptForKey = false } = {}) {
     const response = await fetch("/api/session", { cache: "no-store" });
     if (!response.ok) {
       const data = await response.json();
-      const googleSignIn = data.signInMethod === "google";
+      const githubSignIn = data.signInMethod === "github";
       state.session = null;
       accountStatus.textContent = response.status === 401 ? "Signed out" : "Login setup needed";
       loginButton.classList.toggle("hidden", response.status !== 401);
-      loginButton.dataset.signInMethod = googleSignIn ? "google" : "";
-      loginButton.textContent = googleSignIn ? "Sign in with Google" : "Sign in";
+      loginButton.dataset.signInMethod = githubSignIn ? "github" : "";
+      loginButton.textContent = githubSignIn ? "Sign in with GitHub" : "Sign in";
       document.querySelector("#logout-button").classList.add("hidden");
-      document.querySelector("#add-key-button").classList.toggle("hidden", response.status !== 401 || googleSignIn);
+      document.querySelector("#add-key-button").classList.toggle("hidden", response.status !== 401 || githubSignIn);
       document.querySelector("#remove-key-button").classList.add("hidden");
       keySubmitLabel.textContent = "Sign in & save key";
-      if (response.status === 401 && !googleSignIn && promptForKey && !hasSeenKeyPrompt()) {
+      if (response.status === 401 && !githubSignIn && promptForKey && !hasSeenKeyPrompt()) {
         rememberKeyPrompt();
         if (!keyDialog.open) keyDialog.showModal();
       }
@@ -580,8 +580,8 @@ document.querySelector("#logout-button").addEventListener("click", async () => {
 });
 
 loginButton.addEventListener("click", async () => {
-  if (loginButton.dataset.signInMethod === "google") {
-    window.location.assign("/api/auth/google");
+  if (loginButton.dataset.signInMethod === "github") {
+    window.location.assign("/api/auth/github");
     return;
   }
   try {
@@ -603,6 +603,6 @@ const currentUrl = new URL(window.location.href);
 if (currentUrl.searchParams.get("signin") === "failed") {
   currentUrl.searchParams.delete("signin");
   window.history.replaceState(null, "", currentUrl);
-  showToast("Google sign-in could not be completed. Please try again.");
+  showToast("GitHub sign-in could not be completed. Please try again.");
 }
 refreshSession({ promptForKey: true });

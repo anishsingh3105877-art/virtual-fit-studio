@@ -11,8 +11,8 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT, "public");
 const PORT = Number(process.env.PORT || 3000);
 const LOCAL_DEV_AUTH = process.argv.includes("--dev-local");
-const googleAuth = !LOCAL_DEV_AUTH && (process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_SECRET)
-  ? (await import("./google-auth.mjs")).configureGoogleAuth(process.env)
+const githubAuth = !LOCAL_DEV_AUTH && (process.env.GITHUB_CLIENT_ID || process.env.GITHUB_CLIENT_SECRET)
+  ? (await import("./github-auth.mjs")).configureGitHubAuth(process.env)
   : null;
 const DEFAULT_IMAGE_MODEL = "gemini-nano-banana-2.1";
 const DEFAULT_SAFETY_MODEL = "gemini-3.8-flash";
@@ -35,10 +35,10 @@ function isLoopbackRequest(req) {
 }
 
 function configError(req) {
-  if (googleAuth) return googleAuth.error || null;
+  if (githubAuth) return githubAuth.error || null;
   if (!process.env.AUTH_HMAC_SECRET || process.env.AUTH_HMAC_SECRET.length < 32) {
     if (LOCAL_DEV_AUTH && isLoopbackRequest(req)) return null;
-    return "Authentication integration is not configured. Set AUTH_HMAC_SECRET and connect the trusted login proxy.";
+    return "Authentication integration is not configured. Configure GitHub sign-in in the Render environment or connect an existing trusted login proxy.";
   }
   return null;
 }
@@ -271,13 +271,13 @@ function validateGeneration(input) {
 async function handleApi(req, res, url) {
   const configurationIssue = configError(req);
   if (configurationIssue) return sendJson(res, 503, { error: configurationIssue });
-  if (googleAuth) {
-    if (await googleAuth.handleRedirect(req, res, url)) return;
-    if (req.method !== "GET" && req.headers.origin !== googleAuth.origin) {
+  if (githubAuth) {
+    if (await githubAuth.handleRedirect(req, res, url)) return;
+    if (req.method !== "GET" && req.headers.origin !== githubAuth.origin) {
       return sendJson(res, 403, { error: "Open the studio at its configured HTTPS address and try again." });
     }
     if (req.method === "POST" && url.pathname === "/api/logout") {
-      googleAuth.signOut(res);
+      githubAuth.signOut(res);
       return sendJson(res, 200, { ok: true });
     }
   }
@@ -292,13 +292,13 @@ async function handleApi(req, res, url) {
   if (req.method === "POST" && url.pathname === "/api/logout") {
     return sendJson(res, 503, { error: "Connect the login provider's logout endpoint before using production sign-out." });
   }
-  const googleSubject = googleAuth ? await googleAuth.subject(req) : null;
-  const accountId = googleAuth
-    ? (googleSubject && createHash("sha256").update(googleSubject).digest("hex"))
+  const githubSubject = githubAuth ? await githubAuth.subject(req) : null;
+  const accountId = githubAuth
+    ? (githubSubject && createHash("sha256").update(githubSubject).digest("hex"))
     : signedSubject(req);
   if (!accountId) return sendJson(res, 401, {
     error: "Your session is unavailable. Sign in again.",
-    ...(googleAuth && { signInMethod: "google" })
+    ...(githubAuth && { signInMethod: "github" })
   });
 
   if (req.method === "GET" && url.pathname === "/api/session") {

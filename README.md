@@ -30,24 +30,24 @@ WebP before sending them to Gemini. Each source image must be 10 MB or smaller.
 Custom directions have no app-imposed character cap; Gemini's context and request
 size limits still apply.
 
-## Deploy on Render with Google sign-in
+## Deploy on Render with GitHub sign-in
 
-1. In Google Cloud Console, configure Google Auth Platform and create an OAuth
-   client of type **Web application**. Add your public studio URL followed by
-   `/api/auth/google/callback` to **Authorized redirect URIs**. For example,
-   use `https://your-studio.onrender.com/api/auth/google/callback`. If your
-   Google project restricts access in testing, allow the account you will use.
+1. In GitHub, open **Settings → Developer settings → OAuth Apps** and register
+   an OAuth app. Use your public studio URL as the homepage, then append
+   `/api/auth/github/callback` for the redirect URI. For example, use
+   `https://your-studio.onrender.com/api/auth/github/callback`. Leave wildcard
+   matching and device flow off. Generate a client secret after registration.
 2. In the Render service, set the build command to `npm ci` and the start
    command to `npm start`. In **Environment**, add these variables.
 
    | Variable | Value |
    | --- | --- |
-   | `GOOGLE_CLIENT_ID` | OAuth web client ID from Google |
-   | `GOOGLE_CLIENT_SECRET` | OAuth web client secret from Google |
-   | `GOOGLE_SESSION_SECRET` | Random, base64-encoded 32-byte secret for studio sessions |
+   | `GITHUB_CLIENT_ID` | OAuth app client ID from GitHub |
+   | `GITHUB_CLIENT_SECRET` | OAuth app client secret from GitHub |
+   | `GITHUB_SESSION_SECRET` | Random, base64-encoded 32-byte secret for studio sessions |
    | `KEY_ENCRYPTION_SECRET` | Separate random, base64-encoded 32-byte key for saved Gemini keys. Keep the existing value if it is already configured. |
    | `TRUST_PROXY_HTTPS` | `1` to use the HTTPS scheme forwarded by Render |
-   | `STUDIO_ORIGIN` | Set only to use a different public HTTPS origin, such as a custom domain. The default is Render's `RENDER_EXTERNAL_URL`. Match the origin in the Google redirect URI. |
+   | `STUDIO_ORIGIN` | Set only to use a different public HTTPS origin, such as a custom domain. The default is Render's `RENDER_EXTERNAL_URL`. Match the origin in the GitHub redirect URI. |
 
    Generate each new random secret separately in your terminal and paste it
    directly into Render.
@@ -57,14 +57,14 @@ size limits still apply.
    ```
 
 3. Deploy the updated source from the branch linked to Render. Open the public
-   studio URL, click **Sign in with Google**, then add your Gemini API key.
+   studio URL, click **Sign in with GitHub**, then add your Gemini API key.
 4. To keep saved Gemini keys across Render restarts, attach a persistent disk
    at `/var/data` and set `ACCOUNT_STORE_PATH=/var/data/accounts.json`. Render's
    default filesystem is ephemeral. Keep the encryption key backed up.
 
-Google sign-in uses a separate account namespace from the trusted proxy and
-local preview. If switching from either mode, each user adds their Gemini key
-to their Google-backed account once.
+GitHub sign-in identifies each studio account by its stable GitHub user ID.
+If switching from an older sign-in method, each user adds their Gemini key to
+their GitHub-backed account once.
 
 ## Trusted login proxy integration
 
